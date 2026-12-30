@@ -1,0 +1,4 @@
+[functions.satoj]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/satoj/index.js"

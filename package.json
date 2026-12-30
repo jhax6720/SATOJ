@@ -1,0 +1,22 @@
+{
+  "name": "satoj",
+  "version": "1.1.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test tests/*.test.js",
+    "demo": "node tests/build-demo.js",
+    "edge": "node edge-build.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
+    "esbuild": "0.28.2"
+  }
+}
