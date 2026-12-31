@@ -2,6 +2,8 @@ import { build } from 'esbuild';
 import { gzipSync } from 'node:zlib';
 import { readFileSync, writeFileSync } from 'node:fs';
 const read = (p) => readFileSync(p, 'utf8');
+const kr = 'node_modules/pretendard/dist/';
+const koreanFont = readFileSync(kr + 'web/variable/woff2/PretendardVariable.woff2').toString('base64');
 const base = (p) => readFileSync('public/' + p).toString('base64');
 const pg = 'node_modules/@electric-sql/pglite/';
 const blob = (p) => gzipSync(readFileSync(pg + 'dist/pglite.' + p), { level: 9 }).toString('base64');
@@ -32,7 +34,7 @@ const html = read('public/index.html')
   .replace(
     '<link rel="stylesheet" href="style.css">',
     () =>
-      '<style>' +
+      `<style>@font-face{font-family:'Pretendard Variable';font-weight:45 920;font-display:swap;src:url(data:font/woff2;base64,${koreanFont}) format('woff2')}` +
       read('public/style.css').replaceAll(
         'fonts/open-sans.woff2',
         'data:font/woff2;base64,' + base('fonts/open-sans.woff2'),
@@ -46,6 +48,7 @@ const html = read('public/index.html')
       data('wasm', blob('wasm')) +
       data('fs', blob('data')) +
       data('open-sans-license', read('public/fonts/OFL.txt')) +
+      data('pretendard-license', read(kr + 'LICENSE.txt')) +
       data('pglite-license', read(pg + 'LICENSE')) +
       '<script type="module">' +
       script +

@@ -6,13 +6,35 @@
   src: url('fonts/open-sans.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0100-024F, U+2000-206F;
 }
+/* 일부 환경에서는 설치한 Apple 서체가 PostScript 이름으로만 조회됩니다. */
+@font-face {
+  font-family: 'SATOJ Apple Gothic';
+  src: local('AppleSDGothicNeo-Regular'), local('Apple SD Gothic Neo Regular');
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'SATOJ Apple Gothic';
+  src: local('AppleSDGothicNeo-Medium'), local('Apple SD Gothic Neo Medium');
+  font-weight: 500;
+}
+@font-face {
+  font-family: 'SATOJ Apple Gothic';
+  src: local('AppleSDGothicNeo-SemiBold'), local('Apple SD Gothic Neo SemiBold');
+  font-weight: 600;
+}
+@font-face {
+  font-family: 'SATOJ Apple Gothic';
+  src: local('AppleSDGothicNeo-Bold'), local('Apple SD Gothic Neo Bold');
+  font-weight: 700;
+}
 * {
   box-sizing: border-box;
 }
 :root {
   font-family:
-    'Open Sans', 'Apple SD Gothic Neo', 'AppleSDGothicNeo', 'AppleSDGothic', 'Noto Sans CJK KR',
-    'Malgun Gothic', sans-serif;
+    'Open Sans', 'Apple SD Gothic Neo', 'AppleSDGothicNeo', 'AppleSDGothic',
+    'Apple SD 산돌고딕 Neo', '애플 SD 산돌고딕 Neo', 'SATOJ Apple Gothic',
+    'Pretendard Variable', 'Noto Sans CJK KR', 'Noto Sans KR', sans-serif;
   font-size: clamp(16px, 1.05vw, 20px);
   color: #141414;
   --blue: #337eb8;
@@ -27,6 +49,9 @@ button,
 input,
 select,
 textarea {
+  font: inherit;
+}
+input::file-selector-button {
   font: inherit;
 }
 button,
