@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.vercel/
+*.log
+*.local
+*.sql
+SATOJ-demo*.html
