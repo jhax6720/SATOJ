@@ -1,11 +1,26 @@
 import { Buffer } from 'node:buffer';
 import login from './login.js';
+import { setting } from '../lib/settings.js';
 import callback from './callback.js';
 import work from './work.js';
 import { cookie, site, json } from '../lib/server.js';
 // Supabase로 직접 들어온 요청도 동일한 세션, OAuth, 권한 검증을 거칩니다.
 // 브라우저로는 이 봉투를 전달하지 않습니다. Vercel이 결과를 안전한 쿠키로 변환합니다.
+function hasLoginSettings() {
+  try {
+    return Boolean(
+      site() &&
+        /^\d{17,20}$/.test(setting('DISCORD_CLIENT_ID') || '') &&
+        setting('DISCORD_CLIENT_SECRET')?.trim(),
+    );
+  } catch {
+    return false;
+  }
+}
 export async function handleEdge(request) {
+  if (request.method === 'GET') {
+    return json({ status: 'SATOJ DEPLOYED', loginSettings: hasLoginSettings() ? 'SET' : 'CHECK' });
+  }
   if (request.method !== 'POST' || !request.headers.get('content-type')?.startsWith('application/json'))
     return json({}, 405);
   try {

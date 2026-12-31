@@ -14,8 +14,7 @@ const date = (t) => kst(t).slice(0, 10),
   hhmm = (t) => kst(t).slice(11, 16),
   md = (t) => kst(t).slice(5, 10).replace('-', '/') + ' ' + hhmm(t);
 const when = (t) => (t ? date(t) + ' ' + hhmm(t) : '–');
-const day = (t) =>
-  date(t).replace(/^(\d+)-(\d+)-(\d+)$/, (_, y, m, d) => y + '년 ' + +m + '월 ' + +d + '일');
+const day = (t) => date(t).replace(/^(\d+)-(\d+)-(\d+)$/, (_, y, m, d) => y + '년 ' + +m + '월 ' + +d + '일');
 const won = (n) => Number(n).toLocaleString('ko-KR') + '원';
 const duration = (s) => {
   const n = Math.floor((new Date(s.stopped) - new Date(s.started)) / 60000);
@@ -111,6 +110,7 @@ let api,
   screen = 'home',
   line,
   off = 0,
+  reportEmployee = '',
   monthKey = '',
   tick = 0,
   version = 0,
@@ -124,36 +124,68 @@ let disconnect,
   loadTimer,
   previewTime;
 const now = () => previewTime ?? Date.now() + tick;
+const progress = $('#progress');
+let inFlight = 0,
+  finishTimer;
+function beginLoad() {
+  clearTimeout(finishTimer);
+  if (++inFlight === 1) {
+    progress.hidden = false;
+    progress.className = 'running';
+  }
+}
+function endLoad() {
+  if (--inFlight > 0) return;
+  progress.className = 'done';
+  finishTimer = setTimeout(() => {
+    progress.hidden = true;
+    progress.className = '';
+  }, 270);
+}
+async function withProgress(work) {
+  beginLoad();
+  try {
+    return await work();
+  } finally {
+    endLoad();
+  }
+}
 function toast(text, warn = false) {
   clearTimeout(toastTimer);
-  notice.textContent = text;
+  notice.querySelector('span').textContent = text;
+  notice.className = warn ? 'warn' : 'success';
   notice.hidden = false;
-  notice.className = warn ? 'warn' : '';
-  toastTimer = setTimeout(() => (notice.hidden = true), warn ? 8200 : 3400);
+  toastTimer = setTimeout(() => (notice.hidden = true), warn ? 9500 : 4000);
 }
 function nav(me) {
+  const limited = me?.employment === '휴직';
+  const visible = limited ? { pay: pages.pay, reports: '보고서 조회' } : pages;
   const login = preview
     ? '<button data-action="login">체험 계정으로 로그인</button>'
     : '<a href="/api/login">Discord로 로그인</a>';
-  header.innerHTML = `<a class="brand" href="#home" aria-label="홈">${brand(true)}</a><nav>${Object.entries(
-    pages,
+  header.innerHTML = `<a class="brand" href="#${limited ? 'pay' : 'home'}" aria-label="홈">${brand(true)}</a><nav${limited ? ' class="limited"' : ''}>${Object.entries(
+    visible,
   )
     .map(
       ([key, label]) =>
         `<a href="#${key}" ${screen === key ? 'aria-current="page"' : ''}>${icon(key)}${label}</a>`,
     )
     .join('')}</nav>
-    <div class="account"><button data-action="account" aria-expanded="false">${me ? '<span class="portrait">' + portrait(data?.profile, me.name) + '</span><span class="login-name">' + esc(me.name) + '(' + esc(me.grade) + ')</span>' : '로그인'}<i class="caret"></i></button>
-    <div class="menu" hidden>${me ? `<small>${esc(data?.profile?.nickname || me.name)} · ${me.route}번</small><button data-action="profile">프로필 설정</button>${me.admin ? '<a href="#adminStaff">관리자 포털</a>' : ''}<button data-action="logout">로그아웃</button>` : login}</div></div>`;
+    <div class="account"><button data-action="account" aria-expanded="false">${me ? '<span class="login-name">' + esc(me.name) + '(' + esc(me.grade) + ')</span>' : '로그인'}<i class="caret"></i></button>
+    <div class="menu" hidden>${limited ? '<small>휴직 · 본인 기록 조회</small><button data-action="logout">로그아웃</button>' : me ? `<small>${esc(data?.profile?.nickname || me.name)} · ${me.route}번</small><button data-action="profile">프로필 설정</button>${me.admin ? '<a href="#adminStaff">관리자 포털</a>' : ''}<button data-action="logout">로그아웃</button>` : login}</div></div>`;
 }
 function loggedOut(message = '') {
+  clearTimeout(toastTimer);
+  notice.hidden = true;
+  notice.querySelector('span').textContent = '';
+  reportEmployee = '';
   if (disconnect) {
     disconnect();
     disconnect = null;
   }
   connected = false;
   connecting = false;
-  document.title = 'SATOJ · 삼산여객 근무관리시스템';
+
   data = null;
   line = null;
   nav(null);
@@ -219,11 +251,11 @@ function reports(admin = false) {
   const sections = data.reports
     .slice(0, 10)
     .map((s) => {
-      const editable = !admin && !s.submitted;
+      const editable = !admin && !s.submitted && data.me.employment !== '휴직';
       const legs = s.trips
         .map(
           (t) =>
-            `[${t.route}번 ${routeName(t.route)}행] ${hhmm(t.go_at)}　[${t.route}번 삼산터미널행] ${hhmm(t.back_at)}　·　${esc(t.vehicle)}`,
+            `<span class="leg">[${t.route}번 ${routeName(t.route)}행] ${hhmm(t.go_at)}</span>　<span class="leg">[${t.route}번 삼산터미널행] ${hhmm(t.back_at)}</span>　<span class="leg">차량 ${esc(t.vehicle)}</span>`,
         )
         .join('<br>');
       return `<article class="report"><h2 class="dot">${admin ? esc(s.name) + ' · ' : ''}${day(s.started)} ${s.trips.length}회 운행 ${s.submitted ? '<span class="tag ok">제출완료</span>' : ''}</h2>
@@ -235,7 +267,50 @@ function reports(admin = false) {
       ${editable ? `<div class="actions">${button('upload', '근무사진 첨부', 'attach', s.id, s.files.length >= 5)}${button('incident', '사고/특이사항등록', '', s.id)}${button('submit', '보고서제출', '', s.id)}</div>` : s.submitted ? `<div class="muted push">제출 시각　${when(s.submitted)}</div>` : ''}</article>`;
     })
     .join('');
+  if (admin) return sections + pager(data.reports, 10);
+  if (data.me.employment === '휴직')
+    return (
+      '<h1>나의 근무보고서</h1>' + (sections || empty('근무보고서가 없습니다.')) + pager(data.reports, 10)
+    );
   return `<h1>미작성 보고서 ${count}건${count ? ' 있습니다.' : '입니다.'}</h1>${sections || empty('퇴근하면 근무보고서가 자동으로 생성됩니다.')}${pager(data.reports, 10)}`;
+}
+function openReportFolder(id) {
+  if (id && !data.reportStaff?.some((e) => e.id === id)) return;
+  history.pushState(id ? { reportEmployee: id } : null, '', '#adminReports');
+  route();
+}
+function adminReports() {
+  if (!data.reportStaff && !data.reportOwner)
+    return empty('사원별 보고서 조회를 사용하려면 SATOJ v1.2 SQL 업데이트가 필요합니다.');
+  if (data.reportOwner) {
+    const owner = data.reportOwner;
+    return (
+      bar(esc(owner.name) + ' · 근무보고서', button('reportFolder', '← 사원 목록', 'plain sm')) +
+      `<div class="report-meta"><span>${esc(owner.grade)} · ${esc(owner.route)}번 · ${esc(owner.employment)}</span><b>제출 ${owner.count}건</b></div>` +
+      (data.reports.length ? reports(true) : empty('제출한 근무보고서가 없습니다.'))
+    );
+  }
+  const list = data.reportStaff;
+  const total = list.reduce((sum, e) => sum + e.count, 0);
+  const counts = new Map();
+  for (const person of list) counts.set(person.name, (counts.get(person.name) || 0) + 1);
+  const nameOf = (e) =>
+    esc(e.name) + (counts.get(e.name) > 1 ? ' <small>· ' + esc(e.id.slice(-4)) + '</small>' : '');
+  return (
+    bar('사원별 근무보고서', `<span class="muted">사원 ${list.length}명 · 제출 ${total}건</span>`) +
+    `<div class="report-directory"><div class="dir-header" aria-hidden="true"><span>사원명</span><span>구분</span><span>제출 건수</span><span>최근 제출</span></div>` +
+    (list
+      .map(
+        (e) =>
+          `<button type="button" class="dir-row" data-action="reportFolder" data-id="${esc(e.id)}">
+        <span><strong>${nameOf(e)}</strong><small class="sub">${esc(e.grade)} · <span class="leg">${esc(e.route)}번</span></small></span>
+        <span>${employmentBadge(e)}</span><b>${e.count}건</b>
+        <span>${e.latest ? date(e.latest) : '–'}</span><span class="dir-arrow" aria-hidden="true">›</span>
+      </button>`,
+      )
+      .join('') || empty('등록된 사원이 없습니다.')) +
+    '</div>'
+  );
 }
 function salary() {
   const p = data.pay,
@@ -283,24 +358,29 @@ function status() {
     <p class="muted">매시 출발 분 기준 · 101번은 월송항, 202번은 월송해수욕장까지 운행합니다.</p></section>`;
 }
 function ranking() {
-  const leader = data.rank[0]?.runs || 0;
-  const own = data.rank.find((t) => t.mine);
+  const people = data.rank;
+  const sum = people.reduce((total, item) => total + item.runs, 0);
+  const avg = people.length ? sum / people.length : 0;
+  const own = people.find((t) => t.mine);
+  const fmt = (n) => n.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + '탕';
   return `<section class="panel rank">${bar(period() + ' 운행 순위', month())}
     <div class="summary"><div><b>${data.startDate} ~ ${data.endDate}</b><small class="sub">${data.payday} 00:00 새 순위 시작 · 매월 셋째 토요일, 한국 시간</small></div>
-    <div class="your-rank">나의 기록　<b>${own?.position ? own.position + '위' : '순위 없음'} · ${own?.runs || 0}탕</b></div></div>
+    <div class="your-rank">전체 평균 <b>${fmt(avg)}</b>　나의 기록 <b>${own?.position ? own.position + '위' : '순위 없음'} · ${own?.runs || 0}탕</b></div></div>
     ${table(
-      '순위|사원명|담당 노선|왕복 운행|1위와 차이',
-      data.rank.map((a) =>
-        row(
+      '순위|사원명|담당 노선|왕복 운행|평균 대비 편차',
+      people.map((a) => {
+        const deviation = (a.runs * people.length - sum) / people.length;
+        const dir = Math.sign(deviation);
+        return row(
           a.position ? '<span class="place p' + a.position + '">' + a.position + '위</span>' : '–',
-          esc(a.name) + (a.mine ? ' <span class="tag">나</span>' : ''),
-          a.route,
+          `<span class="rank-person"><span class="portrait" aria-hidden="true">${portrait(a, a.name)}</span><span>${esc(a.name)}</span>${a.mine ? '<span class="tag">나</span>' : ''}</span>`,
+          esc(a.route),
           '<b>' + a.runs + '탕</b>',
-          a.position > 1 ? leader - a.runs + '탕' : '–',
-        ),
-      ),
+          `<span class="difference ${dir > 0 ? 'above' : dir < 0 ? 'below' : ''}">${dir > 0 ? '+' : dir < 0 ? '−' : ''}${fmt(Math.abs(deviation))}</span>`,
+        );
+      }),
     )}
-    <p class="muted push">삼산행 운행종료까지 완료한 왕복을 1탕으로 집계합니다. 같은 횟수는 공동 순위이며 0탕은 순위에서 제외됩니다.</p></section>`;
+    <p class="muted push">편차는 개인 왕복 횟수에서 전체 재직 사원의 평균을 뺀 값입니다. 0탕도 평균에 포함하며 순위는 부여하지 않습니다. 같은 횟수는 공동 순위입니다.</p></section>`;
 }
 async function photoData(file) {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 3 * 1024 * 1024)
@@ -338,7 +418,7 @@ function editProfile() {
     <button type="button" id="clear-photo" class="link">기본 사진으로 변경</button></div>
     <label>별칭 <small>선택 · 한글, 영문, 숫자, 공백, 점, 밑줄, 하이픈</small><input name="nickname" maxlength="16" value="${esc(p.nickname)}" placeholder="최대 16자"></label>
     <label>상태 메시지 <small>선택</small><input name="message" maxlength="60" value="${esc(p.message)}" placeholder="최대 60자"></label>
-    <small class="sub">별칭과 메시지는 상태 메뉴에서 재직 사원에게 보입니다. 사진은 내 계정 메뉴에만 표시됩니다. 사원명과 직급, 노선은 관리자만 변경할 수 있습니다.</small>
+    <small class="sub">별칭과 메시지는 상태 메뉴에서 재직 사원에게 보입니다. 프로필 사진은 운행 순위에서 재직 사원에게 보입니다. 사원명과 직급, 노선은 관리자만 변경할 수 있습니다.</small>
     <div class="session-line"><small>로그인한 세션 ${sessionCount}개</small><button class="link" type="button" data-action="others" ${sessionCount < 2 ? 'disabled' : ''}>다른 기기 로그아웃</button></div>`,
     '저장',
     async (v) => {
@@ -377,9 +457,15 @@ function editProfile() {
     face.innerHTML = portrait({}, me.name);
   };
 }
+function employmentBadge(e) {
+  const status = e.employment || (e.active ? '재직' : '퇴직');
+  const state = status === '재직' ? 'working' : status === '휴직' ? 'leave' : 'retired';
+  return `<span class="employment ${state}">${esc(status)}</span>`;
+}
 function staff() {
   return (
     bar('사원관리', button('staffAdd', '사원 추가', 'cyan')) +
+    '<div class="staff-list">' +
     table(
       '사원명|Discord ID|직급|담당 노선|구분|관리',
       data.staff.map((e) =>
@@ -388,11 +474,12 @@ function staff() {
           e.id,
           esc(e.grade),
           e.route,
-          e.active ? '재직' : '퇴사',
+          employmentBadge(e),
           button('staffEdit', '수정', 'sm', e.id),
         ),
       ),
-    )
+    ) +
+    '</div>'
   );
 }
 function adminPay() {
@@ -400,11 +487,11 @@ function adminPay() {
     total = active.reduce((n, p) => n + p.total, 0);
   return (
     bar(period() + ' 정산', month() + button('rate', '기본급 설정', 'sm plain')) +
-    `<div class="hint">지급일 ${data.payday} (매월 셋째 토요일)　·　재직자 중 지급요건 충족 ${active.filter((p) => p.runs >= 10).length} / ${active.length}명　·　총 지급액 ${won(total)}</div>` +
-    ['일반 사원', '수습사원', '퇴사자 기록']
+    `<div class="hint">지급일 ${data.payday} (매월 셋째 토요일)　·　지급 대상 중 요건 충족 ${active.filter((p) => p.runs >= 10).length} / ${active.length}명　·　총 지급액 ${won(total)}</div>` +
+    ['일반 사원', '수습사원', '휴직 사원', '퇴직 사원 기록']
       .map((title, index) => {
         const people = data.list.filter(
-          (p) => (!p.active ? 2 : p.grade === '수습사원' ? 1 : 0) === index,
+          (p) => (!p.active ? 3 : p.employment === '휴직' ? 2 : p.grade === '수습사원' ? 1 : 0) === index,
         );
         if (!people.length) return '';
         return (
@@ -511,7 +598,7 @@ function adminTime() {
   );
 }
 function admin() {
-  const view = { adminStaff: staff, adminPay, adminTrips, adminTime, adminReports: () => reports(true) };
+  const view = { adminStaff: staff, adminPay, adminTrips, adminTime, adminReports };
   return `<section class="panel"><div class="tabs">${Object.entries(admins)
     .map(([key, label]) => `<a href="#${key}" class="${screen === key ? 'active' : ''}">${label}</a>`)
     .join('')}</div>${view[screen]()}</section>`;
@@ -530,8 +617,11 @@ function render() {
     ranking,
     home: () => '<section class="panel home">' + brand(false) + '</section>',
   };
-  main.innerHTML = Object.hasOwn(admins, screen) ? admin() : views[screen]();
-  document.title = (pages[screen] || admins[screen] || '삼산여객 근무관리시스템') + ' · SATOJ';
+  main.innerHTML =
+    (me.employment === '휴직'
+      ? '<p class="leave-notice">휴직 중에는 본인 급여와 근무보고서만 조회할 수 있습니다.</p>'
+      : '') + (Object.hasOwn(admins, screen) ? admin() : views[screen]());
+
   main.setAttribute('aria-busy', 'false');
   clockTick();
   if (preview) previewControls();
@@ -539,21 +629,28 @@ function render() {
 function scheduleReload() {
   clearTimeout(loadTimer);
   loadTimer = setTimeout(() => {
-    if (!document.hidden && !busy && data && !loading) load();
+    if (!document.hidden && !busy && data && !loading) load(true);
   }, 250);
 }
-async function load() {
+async function load(quiet = false) {
   const v = ++version;
   loading = true;
   try {
-    const result = await api('read', { page: screen, offset: off, month: monthKey });
+    const payload = { page: screen, offset: off, month: monthKey };
+    if (screen === 'adminReports') payload.reportEmployee = reportEmployee;
+    if (!quiet) main.setAttribute('aria-busy', 'true');
+    const result = await api('read', payload, quiet);
     if (v !== version) return;
     data = result;
-    if (data.payday === undefined) throw new Error('최신 SATOJ.sql을 Supabase에 적용해 주세요.');
+    if (data.me.employment === '휴직' && screen === 'home') {
+      screen = 'pay';
+      history.replaceState(null, '', '#pay');
+    }
+    if (data.payday === undefined) throw new Error('SATOJ 데이터베이스 업데이트가 필요합니다.');
     tick = +new Date(data.now) - Date.now();
     if (preview) previewTime = +new Date(data.now);
     render();
-    if (subscribe && !connecting && data.realtime) {
+    if (subscribe && !connecting && data.realtime && data.me.employment !== '휴직') {
       connecting = true;
       subscribe(data.realtime, scheduleReload, (b) => (connected = b))
         .then((stop) => {
@@ -568,9 +665,10 @@ async function load() {
   } catch (e) {
     if (v !== version) return;
     if (e.status === 401) {
-      document.title = 'SATOJ · 삼산여객 근무관리시스템';
       if (popup.open) popup.close();
       loggedOut(errorText());
+    } else if (e.status === 403 && e.message?.startsWith('휴직 중') && screen !== 'pay') {
+      location.replace('#pay');
     } else if (e.status === 403 && Object.hasOwn(admins, screen)) {
       toast(e.message, true);
       location.hash = 'home';
@@ -578,12 +676,19 @@ async function load() {
       main.innerHTML = `<section class="panel center"><p class="error">정보를 불러오지 못했습니다. ${esc(e.message)}</p><div class="push">${button('reload', '다시 시도')}</div></section>`;
     }
   } finally {
-    if (v === version) loading = false;
+    if (v === version) {
+      loading = false;
+      main.setAttribute('aria-busy', 'false');
+    }
   }
 }
 function route() {
   if (popup.open && !busy) popup.close();
   const name = location.hash.slice(1);
+  reportEmployee =
+    name === 'adminReports' && /^\d{17,20}$/.test(history.state?.reportEmployee || '')
+      ? history.state.reportEmployee
+      : '';
   screen = Object.hasOwn(pages, name) || Object.hasOwn(admins, name) ? name : 'home';
   monthKey = '';
   off = 0;
@@ -594,7 +699,7 @@ function route() {
 function errorText() {
   const errors = {
     config: '로그인 설정 또는 데이터베이스를 확인해 주세요.',
-    denied: '등록된 재직 사원만 이용할 수 있습니다. 관리자에게 Discord 사용자 ID 등록을 요청하세요.',
+    denied: '등록된 재직·휴직 사원만 이용할 수 있습니다. 관리자에게 Discord 사용자 ID 등록을 요청하세요.',
     cancel: '인증을 취소했거나 인증 시간이 만료되었습니다.',
     oauth: 'Discord 인증을 완료할 수 없습니다. 다시 시도해 주세요.',
   };
@@ -756,13 +861,26 @@ function adminAction(action, id) {
           field('name', '사원명', e?.name || '', 'text', 'maxlength="25"') +
           select('grade', '직급', grades, e?.grade || '수습사원') +
           select('route', '담당 노선', ['101', '202', '101/202'], e?.route) +
-          (e && !e.admin
-            ? select('employment', '재직 상태', ['재직', '퇴사'], e.active ? '재직' : '퇴사') +
-              '<small>퇴사 처리 시 로그인이 차단되며 기록은 보존됩니다.</small>'
-            : ''),
+          (e?.id === data.me.id
+            ? '<label>구분<select disabled><option>재직</option></select></label><small>본인의 구분은 다른 관리자가 변경할 수 있습니다.</small>'
+            : select(
+                'employment',
+                '구분',
+                ['재직', '휴직', '퇴직'],
+                e?.employment || (e?.active === false ? '퇴직' : '재직'),
+              ) +
+              '<small>휴직 중에는 본인 급여와 보고서만 조회할 수 있습니다. 퇴직 시 로그인이 차단됩니다. 구분이 바뀌면 다시 로그인해야 합니다.</small>'),
         e ? '저장' : '사원 추가',
         async (v) => {
-          await api(e ? 'admin_update' : 'admin_add', { id, ...v, active: v.employment !== '퇴사' });
+          const employment = v.employment || '재직';
+          if (!data.me.employment && employment !== '재직')
+            throw new Error('구분 변경에는 SATOJ v1.2 SQL 업데이트가 필요합니다.');
+          await api(e ? 'admin_update' : 'admin_add', {
+            id,
+            ...v,
+            employment,
+            active: employment === '재직',
+          });
           return { text: '사원 정보를 저장했습니다.' };
         },
       );
@@ -832,9 +950,7 @@ function adminAction(action, id) {
           esc(s.name) +
           ' · 한국 시간 기준</p>' +
           field('started', '출근 시각', stamp(s.started), 'datetime-local', 'step="any"') +
-          (s.stopped
-            ? field('stopped', '퇴근 시각', stamp(s.stopped), 'datetime-local', 'step="any"')
-            : '') +
+          (s.stopped ? field('stopped', '퇴근 시각', stamp(s.stopped), 'datetime-local', 'step="any"') : '') +
           reason(),
         '정정 저장',
         doSave('admin_time', { id }, '근무 시간을 정정했습니다.'),
@@ -851,17 +967,25 @@ function adminAction(action, id) {
   }
 }
 async function act(action, id) {
+  if (action === 'dismiss') {
+    notice.hidden = true;
+    return;
+  }
   if (action === 'close') return closeModal();
   if (action === 'reload') return load();
   if (action === 'login' && preview) {
-    await preview.login();
+    await withProgress(() => preview.login(id || undefined));
     if (location.hash !== '#home') location.hash = 'home';
     else await load();
     return;
   }
   if (!data) return;
+  if (data.me.employment === '휴직' && !['file', 'next', 'previous', 'logout'].includes(action)) return;
   const { shift, trip } = data;
   switch (action) {
+    case 'reportFolder':
+      if (data.me.admin && screen === 'adminReports') return openReportFolder(id);
+      return;
     case 'profile':
       return editProfile();
     case 'others':
@@ -1001,6 +1125,7 @@ async function act(action, id) {
       );
     case 'next':
     case 'previous':
+      if (screen === 'adminReports') window.scrollTo(0, 0);
       off = Math.max(0, off + (action === 'next' ? 1 : -1) * Number(id));
       return load();
     case 'map':
@@ -1019,24 +1144,34 @@ async function act(action, id) {
 function previewControls() {
   const t = data?.trip,
     at = t?.back_at || t?.go_at;
-  $('#demo').innerHTML =
-    '<span>체험판 · 새로고침하면 초기화됩니다.</span>' +
-    (data
-      ? button(
-          'advance',
-          at && new Date(at) > now() ? '출발 시각으로 이동' : '시간 1분 이동',
-          'plain sm',
-        )
-      : '<span>로그인 문구를 눌러 시작하세요.</span>');
+  let controls = '';
+  if (!data) {
+    controls =
+      button('login', '관리자 체험', 'sm plain') +
+      button('login', '휴직 사원 체험', 'sm plain', preview.leaveId);
+  } else if (data.me.employment !== '휴직') {
+    controls = button(
+      'advance',
+      at && new Date(at) > now() ? '출발 시각으로 이동' : '시간 1분 이동',
+      'plain sm',
+    );
+  }
+  $('#demo').innerHTML = '<span>체험판 · 가상 데이터는 새로고침하면 초기화됩니다.</span>' + controls;
 }
 export function start(config) {
-  api = config.request;
+  api = (op, input, quiet = false) =>
+    quiet ? config.request(op, input) : withProgress(() => config.request(op, input));
   preview = config.preview;
   subscribe = config.subscribe;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-action]'),
       menu = $('.menu'),
       toggle = $('[data-action="account"]');
+    if (e.target.closest('a[href="#adminReports"]') && screen === 'adminReports' && reportEmployee) {
+      e.preventDefault();
+      openReportFolder('');
+      return;
+    }
     if (menu) {
       menu.hidden = b === toggle ? !menu.hidden : true;
       toggle.setAttribute('aria-expanded', String(!menu.hidden));
@@ -1071,6 +1206,9 @@ export function start(config) {
     }
   });
   window.addEventListener('hashchange', route);
+  window.addEventListener('popstate', () => {
+    if (screen === 'adminReports' && location.hash === '#adminReports') route();
+  });
   if (!preview)
     window.addEventListener('pageshow', (ev) => {
       if (ev.persisted) {
@@ -1090,15 +1228,14 @@ export function start(config) {
       if (now() >= +new Date(data.resetAt) && ['pay', 'ranking', 'adminPay'].includes(screen)) {
         lastCheck = now();
         if (monthKey === data.current) monthKey = '';
-        load();
+        load(true);
       } else if (screen === 'status' && data.working) {
         const crossed = data.working.some(
-          (t) =>
-            t.departure && new Date(t.departure) > new Date(data.now) && +new Date(t.departure) <= now(),
+          (t) => t.departure && new Date(t.departure) > new Date(data.now) && +new Date(t.departure) <= now(),
         );
         if (crossed || date(now()) !== date(data.now)) {
           lastCheck = now();
-          load();
+          load(true);
         }
       }
     }, 1000);
@@ -1114,7 +1251,7 @@ export function start(config) {
           ['dispatch', 'status', 'adminTrips', 'adminTime', 'clock', 'ranking'].includes(screen)) ||
           cycles % 12 === 0)
       )
-        load();
+        load(true);
     }, 10000);
   nav(null);
   route();

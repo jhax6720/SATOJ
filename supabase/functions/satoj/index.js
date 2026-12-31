@@ -1,4 +1,4 @@
-// SATOJ v1.1.1 · Supabase Edge Function · 서버 전용 · npm run edge 로 재생성
+// SATOJ v1.2.0 · Supabase Edge Function · 서버 전용 · npm run edge 로 재생성
 
 // server/edge.js
 import { Buffer as Buffer3 } from "node:buffer";
@@ -351,7 +351,19 @@ var work_default = {
 };
 
 // server/edge.js
+function hasLoginSettings() {
+  try {
+    return Boolean(
+      site() && /^\d{17,20}$/.test(setting("DISCORD_CLIENT_ID") || "") && setting("DISCORD_CLIENT_SECRET")?.trim()
+    );
+  } catch {
+    return false;
+  }
+}
 async function handleEdge(request) {
+  if (request.method === "GET") {
+    return json({ status: "SATOJ DEPLOYED", loginSettings: hasLoginSettings() ? "SET" : "CHECK" });
+  }
   if (request.method !== "POST" || !request.headers.get("content-type")?.startsWith("application/json"))
     return json({}, 405);
   try {

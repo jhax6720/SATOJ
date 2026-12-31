@@ -31,6 +31,7 @@ test('Vercel 환경변수 없이 Edge 경유 로그인, 쿠키, 권한과 로그
       }),
     );
   let keys,
+    lastRequest,
     reads = 0;
   global.fetch = async (u, o) => {
     const location = new URL(u.url || u);
@@ -49,6 +50,7 @@ test('Vercel 환경변수 없이 Edge 경유 로그인, 쿠키, 권한과 로그
       const b = JSON.parse(o.body);
       if (b.p_op === 'login') keys = b.p_key;
       else assert.equal(b.p_key, keys);
+      lastRequest = b;
       if (b.p_op === 'read') reads++;
       return Response.json({ ok: true });
     }
@@ -68,10 +70,7 @@ test('Vercel 환경변수 없이 Edge 경유 로그인, 쿠키, 권한과 로그
   const sid = token.split(';')[0];
   assert.equal((await post(sid, { op: 'profile', id: '3', grade: '사장' })).status, 403);
   assert.equal((await post(sid, { op: 'hook_ack' })).status, 403);
-  assert.equal(
-    (await post(sid, { op: 'clockin' }, { origin: 'https://other.example.org' })).status,
-    403,
-  );
+  assert.equal((await post(sid, { op: 'clockin' }, { origin: 'https://other.example.org' })).status, 403);
   assert.equal((await post(sid, { op: 'profile', message: 'a'.repeat(33000) })).status, 413);
   const read = await post(sid, { op: 'read', page: 'status' });
   assert.equal(reads, 1);
@@ -80,6 +79,20 @@ test('Vercel 환경변수 없이 Edge 경유 로그인, 쿠키, 권한과 로그
   assert.ok(
     answer.includes('sb_publishable_MOCK') && !answer.includes('sb_secret_') && !answer.includes(keys),
   );
+  const emp = '44444444444444444';
+  const page = { page: 'adminReports', reportEmployee: emp, offset: 10 };
+  assert.equal((await post(sid, { op: 'read', ...page })).status, 200);
+  assert.deepEqual(lastRequest.p, page);
+  const change = {
+    id: emp,
+    grade: '사원',
+    name: '가상사원',
+    route: '101',
+    employment: '휴직',
+    active: false,
+  };
+  assert.equal((await post(sid, { op: 'admin_update', ...change })).status, 200);
+  assert.deepEqual(lastRequest.p, change);
   const out = await post(sid, { op: 'logout' });
   assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
 });

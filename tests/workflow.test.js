@@ -19,12 +19,12 @@ let shift, shift2, trip, bossID;
 const outbound = (route = '101', vehicle = '2031') => call('outbound', { route, vehicle, shift });
 const reg = (id, direction = 'go') => ({ id, direction });
 before(async () => {
-  const sql = testSchema(readFileSync(new URL('../SATOJ.sql', import.meta.url), 'utf8'));
+  const sql = testSchema(readFileSync(new URL('../SATOJ-init-v1.2.sql', import.meta.url), 'utf8'));
   await db.exec(fixture);
   await db.exec(sql);
   await db.exec(sql);
-  bossID = (await db.query('select id from satoj_private.employees where admin order by id limit 1'))
-    .rows[0].id;
+  bossID = (await db.query('select id from satoj_private.employees where admin order by id limit 1')).rows[0]
+    .id;
   await boss('login', { id: bossID });
 });
 after(async () => await db.close());
@@ -60,14 +60,8 @@ test('미출근·퇴근 제한, 101번 배차, 차량 및 시각 중복 방지',
   assert.match(embed(v.hook).embeds[0].title, /101번 월송항행/);
   trip = (await read()).trip.id;
   await assert.rejects(call('inbound', reg(trip)), /출발 시각/);
-  await assert.rejects(
-    call('outbound', { route: '202', shift: shift2, vehicle: '1234' }, other),
-    /담당/,
-  );
-  await assert.rejects(
-    call('outbound', { route: '101', shift: shift2, vehicle: '2031' }, other),
-    /차량/,
-  );
+  await assert.rejects(call('outbound', { route: '202', shift: shift2, vehicle: '1234' }, other), /담당/);
+  await assert.rejects(call('outbound', { route: '101', shift: shift2, vehicle: '2031' }, other), /차량/);
   const w = await call('outbound', { route: '101', shift: shift2, vehicle: '2032' }, other);
   assert.match(w.hook.detail.time, /02:12:00/);
   await assert.rejects(call('cancel', { ...reg(trip), reason: '변경' }, other), /본인/);
@@ -76,11 +70,7 @@ test('미출근·퇴근 제한, 101번 배차, 차량 및 시각 중복 방지',
     /같은 시간/,
   );
   const t2 = (await read('dispatch', other)).trip;
-  await call(
-    'edit',
-    { ...reg(t2.id), time: '2026-12-31T02:16', vehicle: '2035', reason: '지연' },
-    other,
-  );
+  await call('edit', { ...reg(t2.id), time: '2026-12-31T02:16', vehicle: '2035', reason: '지연' }, other);
   await call('cancel', { ...reg(t2.id), reason: '취소' }, other);
   await boss('admin_close', { id: shift2, reason: '오출근' });
   assert.equal((await read()).live.length, 1);
@@ -140,8 +130,9 @@ test('퇴근 1회당 보고서 1건, 첨부 접근권한, 제출 잠금과 사�
   await call('file_add', { id: shift, path: 'private/test.png', bytes: 980, label: 'test.png' });
   const f = (await read('reports')).reports[0].files[0];
   await assert.rejects(call('file_get', { id: f.id }, other), /볼 수 없/);
-  assert.equal((await boss('file_get', { id: f.id })).path, 'private/test.png');
+  await assert.rejects(boss('file_get', { id: f.id }), /볼 수 없/);
   await call('submit', { id: shift, memo: '도착' });
+  assert.equal((await boss('file_get', { id: f.id })).path, 'private/test.png');
   await assert.rejects(call('file_remove', { id: shift, file: f.id }), /미작성/);
   await assert.rejects(call('incident', { id: shift, note: 'test', kind: '사고' }), /미작성/);
   const q = await read('reports');

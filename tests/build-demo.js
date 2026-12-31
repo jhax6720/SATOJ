@@ -7,7 +7,7 @@ const koreanFont = readFileSync(kr + 'web/variable/woff2/PretendardVariable.woff
 const base = (p) => readFileSync('public/' + p).toString('base64');
 const pg = 'node_modules/@electric-sql/pglite/';
 const blob = (p) => gzipSync(readFileSync(pg + 'dist/pglite.' + p), { level: 9 }).toString('base64');
-const source = read('SATOJ.sql');
+const source = read('SATOJ-init-v1.2.sql');
 const seed = [...source.matchAll(/\('(\d{17,20})','([^']+)',/g)];
 if (seed.length !== 2) throw Error('초기 사원 두 명을 확인해 주세요.');
 const schema = seed.reduce(
@@ -30,6 +30,7 @@ const script = js.outputFiles[0].text
   .replaceAll('map.webp', 'data:image/webp;base64,' + base('map.webp'));
 const data = (id, value) => '<script type="text/plain" id="' + id + '">' + value + '</script>';
 const html = read('public/index.html')
+  .replaceAll('favicon.png', 'data:image/png;base64,' + base('favicon.png'))
   .replace('  <script type="module" src="app.js"></script>', '')
   .replace(
     '<link rel="stylesheet" href="style.css">',
