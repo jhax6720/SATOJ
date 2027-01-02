@@ -70,6 +70,8 @@ const icons = {
   pay: 'M1 9h22v11H1z M4 6l13-4 1 4 M8 7l12-2 M14 14.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M4 14h1 M19 14h1',
   status: 'M15.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M5 21v-2a7 6 0 0 1 14 0v2Z',
   ranking: 'M6 3h12v5a6 6 0 1 1-12 0Z M6 5H2q0 7 5 7 M18 5h4q0 7-5 7 M12 14v4 M9 18h6l2 3H7Z',
+  navStatus: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M10 8l6 4-6 4Z',
+  navRank: 'M2 10h3v10H2z M8 10l4-5 1-4q4 0 2 8h6q2 0 1 4l-2 6q-.5 2-3 2H8Z',
   arrow: 'm9 5 7 7-7 7',
   reload: 'M21 11a9 9 0 1 0-2 7 M21 4v7h-7',
   time: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2',
@@ -105,7 +107,7 @@ const shiftMonth = (key, by) => {
   const [y, m] = key.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
 };
-const month = () =>
+const month = () => screen!=='ranking' ? `<input type="month" id="month" aria-label="정산월" value="${data.month}" max="${data.current}">` :
   `<div class="month-pick"><button data-action="prevMonth" aria-label="이전 달" ${data.month <= '2000-01' ? 'disabled' : ''}>${icon('arrow')}</button><label class="month-label">${period()}<input type="month" id="month" aria-label="정산월" value="${data.month}" min="2000-01" max="${data.current}"></label><button data-action="nextMonth" aria-label="다음 달" ${data.month >= data.current ? 'disabled' : ''}>${icon('arrow')}</button></div>`;
 const period = () => {
   const [y, m] = data.month.split('-');
@@ -216,31 +218,14 @@ ${[47, 164].map((cx) => `<circle cx="${cx}" cy="112" r="16" fill="#142846"/><cir
 </g></svg>`;
 }
 
-function welcome() {
-  const h = +hhmm(now()).slice(0, 2);
-  const messages =
-    h < 5
-      ? ['늦은 시간에도 안전운전 부탁드려요!', '야간 운행도 조심히 다녀오세요!']
-      : h < 11
-        ? ['좋은 아침입니다!', '오늘도 기분 좋은 하루 보내세요!']
-        : h < 17
-          ? ['안녕하세요!', '오늘도 안전운전 해주세요!', '오늘도 즐겁게 운행하세요!']
-          : ['안녕하세요!', '오늘도 안전운전 해주세요!', '저녁 운행도 조심히 다녀오세요!'];
-  if (!greeting) greeting = messages[Math.floor(Math.random() * messages.length)];
-  const quick = [
-    ['dispatch', data.trip ? '배차관리' : '배차등록'],
-    ['pay', '급여정산'],
-    ['reports', '근무보고서'],
-    ['status', '내 상태'],
-    ['ranking', '운행 순위'],
-    ['faq', '자주 묻는 질문'],
-    ['clock', '퇴근'],
-  ];
-  return `<section class="welcome">
- <div class="paper scenic">${scene(data.trip?.route || line)}
- <div class="live-tags"><strong>근무 중</strong><b>${hhmm(data.shift.started)} 출근</b></div>
- <h1>${esc(data.me.name)}님,<br>${greeting}</h1></div>
- <div class="shortcuts">${quick.map(([k, v]) => `<a href="#${k}">${icon(k)}${v}</a>`).join('')}</div></section>`;
+function welcome(){
+ const h = +hhmm(now()).slice(0,2);
+ const messages = h<5 ? ['늦은 시간에도 안전운전 부탁드려요!', '야간 운행도 조심히 다녀오세요!'] : h<11 ? ['좋은 아침입니다!', '오늘도 기분 좋은 하루 보내세요!'] : h<17 ? ['안녕하세요!', '오늘도 안전운전 해주세요!', '오늘도 즐겁게 운행하세요!'] : ['안녕하세요!', '오늘도 안전운전 해주세요!', '저녁 운행도 조심히 다녀오세요!'];
+ if(!greeting) greeting=messages[Math.floor(Math.random()*messages.length)];
+ const quick = [['dispatch',data.trip?'배차관리':'배차등록'],['pay','급여정산'],['reports','근무보고서'],['status','내 상태'],['ranking','운행 순위'],['faq','자주 묻는 질문'],['clock','퇴근']];
+ return `<section class="panel welcome"><h1><span class="blue">${esc(data.me.name)}님,</span> ${greeting}</h1>
+ <div class="homebrand">${brand(false)}</div>
+ <div class="actions">${quick.map(([k,v])=>`<a href="#${k}" class="btn ${k==='dispatch'?'cyan':k==='clock'?'red':''}">${v}</a>`).join('')}</div></section>`;
 }
 function faq() {
   const link = (k, label = pages[k]) => `<a href="#${k}">${label}</a>`;
@@ -342,12 +327,12 @@ function nav(me) {
         ? pages
         : { clock: '출근' };
   const login = '<a href="/api/login">Discord로 로그인</a>';
-  header.innerHTML = `<a class="brand" href="#${limited ? 'pay' : 'home'}" aria-label="홈">${brand(true)}<b>SATOJ</b></a><nav${limited ? ' class="limited"' : !me ? ' class="empty-nav"' : data.shift ? ' class="full-nav"' : ' class="clock-nav"'}>${Object.entries(
+  header.innerHTML = `<a class="brand" href="#${limited ? 'pay' : 'home'}" aria-label="홈">${brand(true)}</a><nav${limited ? ' class="limited"' : !me ? ' class="empty-nav"' : data.shift ? ' class="full-nav"' : ' class="clock-nav"'}>${Object.entries(
     visible,
   )
     .map(
       ([key, label]) =>
-        `<a href="#${key}" ${screen === key ? 'aria-current="page"' : ''}>${icon(key)}${label}</a>`,
+        `<a href="#${key}" ${screen === key ? 'aria-current="page"' : ''}>${icon(key==='status'?'navStatus':key==='ranking'?'navRank':key)}${label}</a>`,
     )
     .join('')}</nav>
     <div class="account"><button data-action="account" aria-expanded="false">${me ? '<span class="login-name">' + esc(me.name) + '(' + esc(me.grade) + ')</span>' : '로그인'}<i class="caret"></i></button>
@@ -376,8 +361,8 @@ function loggedOut(message = '') {
   line = null;
   nav(null);
   main.setAttribute('aria-busy', 'false');
-  const link = '<a class="btn entry" href="/api/login">Discord로 로그인 →</a>';
-  main.innerHTML = `<section class="paper scenic login">${scene()}<div class="login-id">삼산여객 근무관리시스템</div><h1>SATOJ</h1>${link}${message ? `<p class="error">${esc(message)}</p>` : ''}</section>`;
+  const link = '<a class="entry" href="/api/login">디스코드 계정으로 로그인하십시오.</a>';
+  main.innerHTML = `<section class="panel login">${link}${message ? `<p class="error">${esc(message)}</p>` : ''}</section>`;
 }
 function clock() {
   return '<h1 class="clock"><span>서버 시간</span><time></time></h1>';
@@ -393,10 +378,10 @@ function clockTick() {
 }
 function attendance() {
   const on = !!data.shift;
-  return `<section class="paper scenic clock-panel ${on ? '' : 'before'}">${scene(data.trip?.route || line)}
-    <div class="live-tags">${on ? '<strong>근무 중</strong>' : '<b class="off-pill">미출근</b>'}<b>${esc(data.me.name)} · ${esc(data.me.grade)}</b></div>
-    ${clock()}
-    <div class="punch">${on ? button('out', '퇴근', 'red') : button('in', '출근', 'green')}${on ? `<a href="#dispatch">${hhmm(data.shift.started)} 출근　·　왕복 ${data.runs}탕</a>` : ''}</div></section>`;
+  if(!on) return `<section class="panel clock-panel before">${clock()}<div class="center">현재 상태　<b>미출근</b></div><div class="clock-actions"><div class="actions">${button('in','출근','green')}</div></div></section>`;
+  return `<section class="panel clock-panel">${clock()}<div class="clock-actions"><div>현재 상태: ${on ? '근무중' : data.today ? '근무완료 ' + data.today + '회' : '미근무'}</div>
+    <div class="actions">${button('in', '출근', 'green', '', on)}${button('out', '퇴근', 'red', '', !on)}</div></div>
+    ${on ? '<div class="center muted push">' + hhmm(data.shift.started) + ' 출근　·　왕복 ' + data.runs + '탕　·　<a href="#dispatch">' + (data.trip ? dest(data.trip) + '행 배차 보기' : '배차관리로 이동') + '</a></div>' : ''}</section>`;
 }
 function board(back) {
   const trip = data.trip,
@@ -881,13 +866,13 @@ function render() {
     dispatch,
     reports: () => '<section class="panel">' + reports() + '</section>',
     pay: salary,
-    status,
-    ranking,
+    status: () => '<div class="personal-view">'+status()+'</div>',
+    ranking: () => '<div class="personal-view">'+ranking()+'</div>', 
     home: welcome,
     faq,
   };
   main.innerHTML = Object.hasOwn(admins, screen) ? admin() : views[screen]();
-  const picker = $('#month');
+  const picker = $('.rank #month');
   if (picker && typeof picker.showPicker === 'function')
     picker.onclick = () => {
       try {
