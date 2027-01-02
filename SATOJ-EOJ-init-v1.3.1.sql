@@ -1,12 +1,4 @@
--- SATOJ | 삼산여객 근무관리시스템 | v1.3.1 EOJ 신규 설치 SQL
--- 대상 프로젝트 gxocwezuakdzzvplhjkc · EOJ / SATOJ. 다른 SQL을 먼저 실행할 필요가 없습니다.
--- Supabase SQL Editor > New query에서 postgres 역할로 파일 전체를 한 번에 실행하세요.
--- 새 프로젝트 기준 satoj_private에 업무용 테이블 11개, public에 갱신 신호 테이블 1개가 생성됩니다.
--- Table Editor에서 스키마를 satoj_private로 바꾸면 사원과 직급별 기본급을 볼 수 있습니다.
--- satoj_private를 외부 API에 공개하지 마세요. Discord 인증 정보와 웹훅 URL은 여기에 넣지 않습니다.
--- 이미 설치한 뒤 같은 파일을 다시 실행해도 기존 업무 기록과 직접 수정한 기본급은 유지합니다.
 
--- 1. 전용 스키마와 데이터 테이블을 먼저 만듭니다.
 begin;
 set local search_path = pg_catalog, pg_temp;
 create schema if not exists satoj_private;
