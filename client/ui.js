@@ -1267,15 +1267,16 @@ function adminAction(action, id) {
           ? '.' + String(new Date(t).getUTCMilliseconds()).padStart(3, '0')
           : '');
       return modal(
-        '근무 시각 정정',
+        '근태 정정',
         '<p>' +
           esc(s.name) +
           ' · KST</p>' +
           field('started', '출근 시각', stamp(s.started), 'datetime-local', 'step="any"') +
           (s.stopped ? field('stopped', '퇴근 시각', stamp(s.stopped), 'datetime-local', 'step="any"') : '') +
+          (s.stopped ? field('runs', '왕복 운행횟수', s.runs, 'number', 'min="0" max="9999" step="1" required') : '') +
           reason(),
         '정정 저장',
-        doSave('admin_time', { id }, '근무 시간을 정정했습니다.'),
+        doSave('admin_time', { id }, '근태를 정정했습니다.'),
       );
     }
     case 'retry':

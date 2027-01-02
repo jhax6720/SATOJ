@@ -19,7 +19,7 @@ let shift, shift2, trip, bossID;
 const outbound = (route = '101', vehicle = '2031') => call('outbound', { route, vehicle, shift });
 const reg = (id, direction = 'go') => ({ id, direction });
 before(async () => {
-  const sql = testSchema(readFileSync(new URL('../SATOJ-EOJ-init-v1.3.3.sql', import.meta.url), 'utf8'));
+  const sql = testSchema(readFileSync(new URL('../SATOJ-EOJ-init-v1.3.4.sql', import.meta.url), 'utf8'));
   await db.exec(fixture);
   await db.exec(sql);
   await db.exec(sql);

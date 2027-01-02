@@ -15,7 +15,7 @@ test('EOJ URL, CSP, Edge 함수와 빈 DB 설치 및 재실행 확인', async()=
   try{
     await db.exec(fixture.split('create schema satoj_private;')[0]);
     await db.exec('create publication supabase_realtime;');
-    const sql=read('SATOJ-EOJ-init-v1.3.3.sql');
+    const sql=read('SATOJ-EOJ-init-v1.3.4.sql');
     for(let i=0;i<2;i++){
       const result=(await db.exec(sql)).at(-1).rows[0];
       assert.equal(result.result,'SATOJ OK',JSON.stringify(result));
