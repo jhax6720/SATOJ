@@ -52,7 +52,11 @@ test('Vercel 환경변수 없이 Edge 경유 로그인, 쿠키, 권한과 로그
       else assert.equal(b.p_key, keys);
       lastRequest = b;
       if (b.p_op === 'read') reads++;
+      if (b.p_op === 'file_get') return Response.json({ path: 'mock/receipt.png' });
       return Response.json({ ok: true });
+    }
+    if (location.pathname === '/storage/v1/object/sign/satoj-reports/mock/receipt.png') {
+      return Response.json({ signedURL: '/object/sign/satoj-reports/mock/receipt.png?token=fixture' });
     }
     throw Error('unexpected endpoint');
   };
@@ -93,6 +97,23 @@ test('Vercel 환경변수 없이 Edge 경유 로그인, 쿠키, 권한과 로그
   };
   assert.equal((await post(sid, { op: 'admin_update', ...change })).status, 200);
   assert.deepEqual(lastRequest.p, change);
+  for (const body of [
+    { op: 'read', page: 'status', viewAs: emp },
+    { op: 'admin_paid', step: 'settle', id: emp, month: '2026-12', amount: 25000 },
+    { op: 'admin_paid', step: 'complete', id: emp, month: '2026-12', amount: 25000 },
+  ]) {
+    const { op, ...payload } = body;
+    assert.equal((await post(sid, body)).status, 200);
+    assert.deepEqual(lastRequest.p, payload);
+    assert.equal(lastRequest.p_op, op);
+  }
+  const file = await post(sid, { op: 'file_get', id: 'file', viewAs: emp });
+  assert.equal(file.status, 200);
+  assert.equal(
+    (await file.json()).url,
+    projectURL + '/storage/v1/object/sign/satoj-reports/mock/receipt.png?token=fixture',
+  );
+  assert.equal(lastRequest.p.viewAs, emp);
   const out = await post(sid, { op: 'logout' });
   assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
 });

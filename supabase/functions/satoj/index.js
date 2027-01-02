@@ -1,4 +1,4 @@
-// SATOJ v1.2.0 · Supabase Edge Function · 서버 전용 · npm run edge 로 재생성
+// SATOJ v1.3.1 · Supabase Edge Function · 서버 전용 · npm run edge 로 재생성
 
 // server/edge.js
 import { Buffer as Buffer3 } from "node:buffer";
@@ -7,7 +7,7 @@ import { Buffer as Buffer3 } from "node:buffer";
 import { Buffer } from "node:buffer";
 
 // lib/project.js
-var projectURL = "https://vnquguxykwaflcvihbpi.supabase.co";
+var projectURL = "https://gxocwezuakdzzvplhjkc.supabase.co";
 
 // lib/settings.js
 function value(name) {

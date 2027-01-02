@@ -14,7 +14,7 @@ const change = (employment) => admin('admin_update', { ...driver, employment });
 let boss, otherAdmin;
 
 before(async () => {
-  const sql = readFileSync(new URL('../SATOJ-init-v1.2.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../SATOJ-EOJ-init-v1.3.1.sql', import.meta.url), 'utf8');
   await db.exec(fixture);
   await db.exec(sql);
   [boss, otherAdmin] = (
@@ -70,7 +70,7 @@ test('순위 화면의 공개 사진과 사원 식별 정보 분리', async () =
   const ranks = (await admin('read', { page: 'ranking' })).rank;
   assert.equal(ranks.filter((e) => e.photo === photo).length, 1);
   assert.ok(ranks.every((e) => !('id' in e) && !('employee' in e)));
-  assert.ok((await admin('read', { page: 'status' })).working.every((e) => !('photo' in e)));
+  assert.equal((await admin('read', { page: 'status' })).working, undefined);
 });
 test('휴직자는 본인 급여·보고서·증빙만 조회하고 근무와 변경, 권한 상승 불가', async () => {
   await assert.rejects(change('기타'), /사원 구분/);
@@ -137,4 +137,51 @@ test('근무 중 휴직·퇴직 전환 금지, 퇴근 처리 후 전환 가능',
   await admin('admin_update', { ...other, employment: '휴직' });
   await assert.rejects(rpc(db, k, 'read', { page: 'clock' }), /AUTH/);
   assert.equal((await folder(other.id)).reportOwner.employment, '휴직');
+});
+test('관리자 시점은 근무 중 조회 전용이며 대상의 보고서 제출본과 사원 권한만 허용', async () => {
+  const k = '7'.repeat(64),
+    viewAs = '70000000000000001';
+  const target = { ...driver, id: viewAs, name: '시점검증' };
+  await admin('admin_add', target);
+  await rpc(db, k, 'login', target);
+  const read = (page) => admin('read', { page, viewAs });
+  await assert.rejects(read('home'), /시점/);
+  await admin('clockin');
+  assert.equal((await read('home')).shift, null);
+  await assert.rejects(read('reports'), /미출근/);
+  await rpc(db, k, 'clockin');
+  await db.query(
+    "insert into satoj_private.shifts(employee,started,stopped,memo) values($1,now()-interval '1 hour',now(),'draft')",
+    [viewAs],
+  );
+  await db.query(
+    "insert into satoj_private.files(shift_id,path,label,bytes) select id,'x.png','x.png',5 from satoj_private.shifts where employee=$1 and stopped is not null",
+    [viewAs],
+  );
+  const draft = (await rpc(db, k, 'read', { page: 'reports' })).reports[0];
+  const info = await read('status');
+  assert.equal(info.me.id, viewAs);
+  assert.equal(info.me.admin, false);
+  assert.equal(info.sessionCount, undefined);
+  assert.equal((await read('pay')).pay.id, viewAs);
+  assert.equal((await read('reports')).reports.length, 0);
+  await assert.rejects(admin('file_get', { viewAs, id: draft.files[0].id }), /볼 수 없/);
+  await rpc(db, k, 'submit', { id: draft.id, memo: 'submitted' });
+  assert.equal((await read('reports')).reports.length, 1);
+  assert.equal((await admin('file_get', { viewAs, id: draft.files[0].id })).path, 'x.png');
+  await assert.rejects(
+    admin('file_get', { viewAs, id: (await folder(other.id)).reports[0].files[0].id }),
+    /볼 수 없/,
+  );
+  for (const op of ['profile', 'clockout', 'admin_update', 'admin_paid', 'file_remove', 'logout', 'outbound'])
+    await assert.rejects(admin(op, { viewAs }), /조회 전용|정산 단계/);
+  await assert.rejects(read('adminStaff'), /시점/);
+  await assert.rejects(rpc(db, k, 'read', { page: 'home', viewAs: boss.id }), /시점/);
+  assert.equal((await admin('read', { page: 'home' })).me.id, boss.id);
+  await admin('admin_close', { id: info.shift.id, reason: '정리' });
+  await admin('admin_update', { ...target, employment: '휴직' });
+  assert.equal((await read('home')).pay.id, viewAs);
+  await assert.rejects(read('ranking'), /휴직/);
+  await admin('admin_update', { ...target, employment: '퇴직' });
+  await assert.rejects(read('home'), /사원 정보/);
 });

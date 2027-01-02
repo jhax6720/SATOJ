@@ -19,7 +19,7 @@ let shift, shift2, trip, bossID;
 const outbound = (route = '101', vehicle = '2031') => call('outbound', { route, vehicle, shift });
 const reg = (id, direction = 'go') => ({ id, direction });
 before(async () => {
-  const sql = testSchema(readFileSync(new URL('../SATOJ-init-v1.2.sql', import.meta.url), 'utf8'));
+  const sql = testSchema(readFileSync(new URL('../SATOJ-EOJ-init-v1.3.1.sql', import.meta.url), 'utf8'));
   await db.exec(fixture);
   await db.exec(sql);
   await db.exec(sql);
@@ -157,7 +157,7 @@ test('10탕 지급요건, 셋째 토요일 초기화, 지급 확정, 퇴사 후 
   }
   await call('clockout', { id: shift });
   assert.equal((await read('pay')).pay.runs, 10);
-  const p = { id: driver.id, month: '2027-01', amount: 22000 };
+  const p = { id: driver.id, month: '2027-01', amount: 22000, step: 'settle' };
   await boss('admin_bonus', { id: p.id, month: p.month, bonus: 2000, reason: '우수' });
   await assert.rejects(boss('admin_paid', p), /정산 기간/);
   await setTime('2027-01-15T23:59:59+09:00');
@@ -166,8 +166,18 @@ test('10탕 지급요건, 셋째 토요일 초기화, 지급 확정, 퇴사 후 
   await setTime('2027-01-16T00:00:00+09:00');
   await boss('login', { id: bossID });
   assert.equal((await read('pay')).pay.runs, 0);
+  await assert.rejects(boss('admin_paid', { ...p, step: 'complete' }), /정산 확정/);
+  await assert.rejects(boss('admin_paid', { ...p, step: undefined }), /정산 단계/);
+  await assert.rejects(boss('admin_paid', { ...p, amount: 1 }), /지급액/);
   await boss('admin_paid', p);
+  const locked = (await call('read', { page: 'pay', month: p.month })).pay;
+  assert.ok(locked.settled_at && !locked.paid_at);
+  await assert.rejects(boss('admin_bonus', { ...p, bonus: 0, reason: 'test' }), /이미/);
   await assert.rejects(boss('admin_paid', p), /이미/);
+  await boss('admin_rate', { grade: driver.grade, amount: 25000 });
+  await assert.rejects(boss('admin_paid', { ...p, step: 'complete', amount: 25000 }), /정산 확정/);
+  await boss('admin_paid', { ...p, step: 'complete' });
+  await assert.rejects(boss('admin_paid', { ...p, step: 'complete' }), /이미/);
   await boss('admin_rate', { grade: driver.grade, amount: 21000 });
   const paid = await call('read', { page: 'pay', month: p.month });
   assert.equal(paid.pay.base, 20000);
@@ -184,7 +194,7 @@ test('파일 형식 검사', () => {
   assert.equal(fileType(Buffer.from('%PDF-1.7'))[0], 'application/pdf');
 });
 
-test('프로필은 본인만 변경하며 직급·권한은 차단, 상태에는 공개 항목만 반환', async () => {
+test('프로필은 본인만 변경하며 직급·권한은 차단, 내 상태에는 본인만 반환', async () => {
   const profile = { nickname: '삼산_1', message: '정시 운행', photo: '' };
   await boss('profile', profile);
   await assert.rejects(boss('profile', { ...profile, id: driver.id }), /개인 프로필/);
@@ -194,18 +204,18 @@ test('프로필은 본인만 변경하며 직급·권한은 차단, 상태에는
   assert.deepEqual((await boss('read', { page: 'home' })).profile, profile);
   await call('login', driver2, other);
   const state = await read('status', other);
-  const visible = state.working.find((p) => p.nickname === '삼산_1');
-  assert.equal(visible.message, profile.message);
-  assert.ok(!('photo' in visible) && !('id' in visible) && !('employee' in visible));
-  assert.ok(!state.working.some((p) => p.name === driver.name));
+  assert.equal(state.working, undefined);
+  assert.equal(state.me.id, driver2.id);
+  assert.equal(JSON.stringify(state).includes(profile.nickname), false);
+  assert.equal((await boss('read', { page: 'status' })).profile.message, profile.message);
   assert.ok(!state.me.admin);
   await assert.rejects(call('profile', { ...profile, admin: true }, other), /개인 프로필/);
   assert.deepEqual((await read('home', other)).profile, {});
   await call('clockin', {}, other);
   const s = await read('status', other);
-  assert.ok(s.working.find((p) => p.mine).started);
+  assert.ok(s.shift.started);
   await boss('admin_close', { id: s.shift.id, reason: '근무 취소' });
-  assert.equal((await read('status', other)).working.find((p) => p.mine).finished, true);
+  assert.equal((await read('status', other)).shift, null);
 });
 test('다른 기기만 로그아웃하고 현재 세션을 보존', async () => {
   const alt = 'f'.repeat(64);

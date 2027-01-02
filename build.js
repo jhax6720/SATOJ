@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { appendFileSync, cpSync, readFileSync, rmSync } from 'node:fs';
 rmSync('dist', { recursive: true, force: true });
 cpSync('public', 'dist', { recursive: true });
-// Apple SD Gothic Neo가 없는 기기는 현재 화면에 필요한 글자 묶음만 같은 출처에서 받습니다.
+// 현재 화면에 필요한 글자 묶음만 같은 출처에서 받습니다.
 const fontRoot = 'node_modules/pretendard/dist/';
 const variable = fontRoot + 'web/variable/';
 const subsets = readFileSync(variable + 'pretendardvariable-dynamic-subset.css', 'utf8')
