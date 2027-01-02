@@ -14,7 +14,7 @@ const change = (employment) => admin('admin_update', { ...driver, employment });
 let boss, otherAdmin;
 
 before(async () => {
-  const sql = readFileSync(new URL('../SATOJ-EOJ-init-v1.3.1.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../SATOJ-EOJ-init-v1.3.3.sql', import.meta.url), 'utf8');
   await db.exec(fixture);
   await db.exec(sql);
   [boss, otherAdmin] = (

@@ -262,11 +262,11 @@ function faq() {
     [
       '퇴근은 어떻게 하나요?',
       link('clock') +
-        '에서 빨간색 <b>퇴근</b> 버튼을 누르고 확인하세요. 왕복을 한 번 이상 완료하고 진행 중인 배차가 없어야 합니다. 잘못 출근했다면 관리자에게 퇴근 처리를 요청하세요.',
+        '에서 빨간색 <b>퇴근</b> 버튼을 누르고 확인하세요. 운행하지 않아도 퇴근할 수 있습니다. 진행 중인 배차가 있으면 먼저 종료하거나 취소하세요.',
     ],
     [
       '근무보고서는 언제 제출하나요?',
-      '퇴근을 확인하면 해당 근무의 보고서가 바로 열립니다. <b>근무사진 첨부</b>로 증빙을 올리고 <b>보고서제출</b>을 누르세요. JPG, PNG, WebP, PDF를 파일당 3MB 이하로 최대 5개까지 첨부할 수 있습니다. 이전 기록은 다음 출근 후 ' +
+      '왕복 운행을 완료한 근무만 퇴근 후 보고서가 열립니다. 운행이 없으면 제출하지 않아도 됩니다. <b>근무사진 첨부</b>로 증빙을 올리고 <b>보고서제출</b>을 누르세요. JPG, PNG, WebP, PDF를 파일당 3MB 이하로 최대 5개까지 첨부할 수 있습니다. 이전 기록은 다음 출근 후 ' +
         link('reports') +
         '에서 확인할 수 있습니다.',
     ],
@@ -1077,7 +1077,7 @@ const confirmBox = (title, description, op, input, text, page, style = 'green') 
     '확인',
     async () => {
       const res = await api(op, input);
-      if (op === 'clockout') lastReport = input.id;
+      if (op === 'clockout') lastReport = page === 'reports' ? input.id : '';
       if (op === 'clockin') {
         greeting = '';
         lastReport = '';
@@ -1414,11 +1414,11 @@ async function act(action, id) {
         'home',
       );
     case 'out':
-      if (trip || !data.runs)
+      if (trip)
         return modal(
           '퇴근할 수 없습니다.',
           '<p>' +
-            (trip ? '삼산행 운행을 먼저 종료해 주세요.' : '완료한 왕복 운행이 없습니다.') +
+            '진행 중인 운행을 먼저 종료하거나 취소해 주세요.' +
             '</p><div class="center"><a href="#dispatch">배차관리로 이동</a></div>',
         );
       return confirmBox(
@@ -1427,7 +1427,7 @@ async function act(action, id) {
         'clockout',
         { id: shift.id },
         '퇴근 처리했습니다.',
-        'reports',
+        data.runs > 0 ? 'reports' : 'clock',
         'red',
       );
     case 'go':

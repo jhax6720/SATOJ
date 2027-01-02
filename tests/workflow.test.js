@@ -19,7 +19,7 @@ let shift, shift2, trip, bossID;
 const outbound = (route = '101', vehicle = '2031') => call('outbound', { route, vehicle, shift });
 const reg = (id, direction = 'go') => ({ id, direction });
 before(async () => {
-  const sql = testSchema(readFileSync(new URL('../SATOJ-EOJ-init-v1.3.1.sql', import.meta.url), 'utf8'));
+  const sql = testSchema(readFileSync(new URL('../SATOJ-EOJ-init-v1.3.3.sql', import.meta.url), 'utf8'));
   await db.exec(fixture);
   await db.exec(sql);
   await db.exec(sql);
@@ -45,6 +45,27 @@ test('직원 전용 로그인, Discord ID, 관리자 권한과 SQL 접근 제한
   );
   assert.deepEqual(r, { a: false, b: false, c: true });
 });
+test('무운행 퇴근과 배차 취소 후 퇴근은 근태만 저장하고 보고서와 탕수는 남기지 않는다', async () => {
+  for (const cancel of [false, true]) {
+    await call('clockin');
+    shift = (await read()).shift.id;
+    if (cancel) {
+      await outbound();
+      const id = (await read()).trip.id;
+      await assert.rejects(call('clockout', { id: shift }), /진행 중/);
+      await call('cancel', { ...reg(id), reason: '배차 취소' });
+    }
+    await call('clockout', { id: shift });
+    assert.equal((await read()).shift, null);
+    assert.ok((await db.query('select stopped from satoj_private.shifts where id=$1',[shift])).rows[0].stopped);
+    assert.equal((await read('reports')).reports.length, 0);
+    assert.equal((await read('reports')).pending, 0);
+    assert.equal((await read('status')).pending, 0);
+    assert.equal((await read('pay')).pay.runs, 0);
+    for (const op of ['file_check','submit','incident'])
+      await assert.rejects(call(op, { id: shift }), /미작성/);
+  }
+});
 test('미출근·퇴근 제한, 101번 배차, 차량 및 시각 중복 방지', async () => {
   assert.equal((await read()).shift, null);
   await assert.rejects(outbound(), /출근/);
@@ -53,7 +74,7 @@ test('미출근·퇴근 제한, 101번 배차, 차량 및 시각 중복 방지',
   await assert.rejects(call('clockin'), /이미/);
   shift = (await read()).shift.id;
   shift2 = (await read('dispatch', other)).shift.id;
-  await assert.rejects(call('clockout', { id: shift }), /종료한 후/);
+
   assert.equal((await read()).trip, null);
   const v = await outbound();
   assert.match(v.hook.detail.time, /02:00:00/);

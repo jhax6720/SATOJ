@@ -1,3 +1,4 @@
+// SATOJ v1.3.1 · Supabase Edge Function · 서버 전용 · npm run edge 로 재생성
 
 // server/edge.js
 import { Buffer as Buffer3 } from "node:buffer";
